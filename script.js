@@ -62,7 +62,10 @@ class IdeaDeckManager {
         
         if (storageToggle) {
             storageToggle.checked = this.storageMode === 'local';
-            storageToggle.disabled = this.isGitHubPages;
+            // Don't disable the toggle - let the event handler show the warning
+            if (this.isGitHubPages) {
+                console.log('GitHub Pages detected - toggle will show warning when clicked');
+            }
         }
     }
 
@@ -80,6 +83,7 @@ class IdeaDeckManager {
         // Storage toggle
         const storageToggle = document.getElementById('storageToggle');
         if (storageToggle) {
+            storageToggle.addEventListener('click', (e) => this.handleStorageToggle(e));
             storageToggle.addEventListener('change', (e) => this.handleStorageToggle(e));
         }
         
@@ -107,8 +111,22 @@ class IdeaDeckManager {
         
         // Detail modal events
         document.getElementById('closeDetailModal').addEventListener('click', () => this.hideDetailModal());
-        document.getElementById('editDetailBtn').addEventListener('click', () => this.editFromDetail());
-        document.getElementById('deleteDetailBtn').addEventListener('click', () => this.deleteFromDetail());
+        
+        // Detail modal events - use event delegation
+        document.addEventListener('click', (e) => {
+            if (e.target.id === 'editDetailBtn' || e.target.closest('#editDetailBtn')) {
+                console.log('Edit detail button clicked via delegation');
+                e.preventDefault();
+                e.stopPropagation();
+                this.editFromDetail();
+            }
+            if (e.target.id === 'deleteDetailBtn' || e.target.closest('#deleteDetailBtn')) {
+                console.log('Delete detail button clicked via delegation');
+                e.preventDefault();
+                e.stopPropagation();
+                this.deleteFromDetail();
+            }
+        });
         
         // Close modals on outside click
         document.addEventListener('click', (e) => {
@@ -172,11 +190,13 @@ class IdeaDeckManager {
             };
             localStorage.setItem('cardsBacklog', JSON.stringify(data));
         } else if (this.storageMode === 'local') {
-            // Save to JSON file (download)
-            this.saveToJSON();
+            // In local mode, data is automatically saved when modified
+            // The user manually replaces data.json when needed
+            console.log('Local mode: Changes saved in memory. Replace data.json manually when needed.');
         }
     }
     
+    // Manual export to JSON (for local mode backup)
     saveToJSON() {
         const data = {
             decks: this.decks,
@@ -196,21 +216,27 @@ class IdeaDeckManager {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
         
-        alert('Archivo data.json actualizado. Reemplaza el archivo en la raíz del proyecto.');
+        alert('Archivo data.json generado. Reemplaza el archivo existente en la raíz del proyecto.');
     }
     
     // Handle storage mode toggle
     handleStorageToggle(e) {
-        if (this.isGitHubPages) {
-            // Prevent toggle on GitHub Pages and show warning
+        console.log('Toggle clicked, isGitHubPages:', this.isGitHubPages);
+        console.log('Current hostname:', window.location.hostname);
+        
+        // Check if we're in web mode (GitHub Pages or any non-local environment)
+        if (!this.isLocal) {
+            // Prevent toggle and show warning
             e.preventDefault();
-            e.target.checked = false;
-            alert(`⚠️ Modo Local no disponible en GitHub Pages\n\n` +
-                  `Los datos se almacenan temporalmente en localStorage del navegador.\n` +
-                  `Para no perder tus datos:\n` +
-                  `• Exporta regularmente a CSV\n` +
-                  `• Descarga el repositorio para uso local\n\n` +
-                  `Repositorio: https://github.com/vandalit/Deck-Backlog`);
+            setTimeout(() => {
+                e.target.checked = false;
+                alert(`⚠️ Modo Local no disponible en GitHub Pages\n\n` +
+                      `Los datos se almacenan temporalmente en localStorage del navegador.\n` +
+                      `Para no perder tus datos:\n` +
+                      `• Exporta regularmente a CSV\n` +
+                      `• Descarga el repositorio para uso local\n\n` +
+                      `Repositorio: https://github.com/vandalit/Deck-Backlog`);
+            }, 10);
             return;
         }
         
@@ -468,6 +494,7 @@ class IdeaDeckManager {
 
     // Detail Modal Management
     showDetailModal(deckId, card) {
+        console.log('Setting currentDetailCard:', { deckId, card });
         this.currentDetailCard = { deckId, card };
         const modal = document.getElementById('cardDetailModal');
         
@@ -554,9 +581,23 @@ class IdeaDeckManager {
     }
 
     editFromDetail() {
-        if (this.currentDetailCard) {
+        console.log('Edit from detail clicked, currentDetailCard:', this.currentDetailCard);
+        if (this.currentDetailCard && this.currentDetailCard.card) {
             this.hideDetailModal();
-            this.showCardModal(this.currentDetailCard.deckId, this.currentDetailCard.card);
+            // Find the actual card object from the deck
+            const deck = this.decks.find(d => d.id === this.currentDetailCard.deckId);
+            if (deck) {
+                const card = deck.cards.find(c => c.id === this.currentDetailCard.card.id);
+                if (card) {
+                    this.showCardModal(this.currentDetailCard.deckId, card);
+                } else {
+                    console.error('Card not found in deck');
+                }
+            } else {
+                console.error('Deck not found');
+            }
+        } else {
+            console.error('No currentDetailCard found for editing');
         }
     }
 
